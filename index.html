@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Camera Optics Calculator</title>
 <style>
 *{box-sizing:border-box;font-family:system-ui}
@@ -9,195 +10,167 @@ body{max-width:950px;margin:20px auto;padding:20px;background:#f5f7fa}
 .card{background:#fff;padding:24px;border-radius:12px;box-shadow:0 2px 8px #00000015;margin-bottom:20px}
 h2{margin-top:0;color:#222}
 .row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:12px}
-input{padding:8px;border:1px solid #ccc;border-radius:6px;font-size:16px;width:100%}
-label{display:block;margin-bottom:4px;color:#444;font-size:14px}
+input,select{padding:8px;border:1px solid #ccc;border-radius:6px;font-size:16px;width:100%}
+label:not([hidden]){display:block;margin-bottom:4px;color:#444;font-size:14px}
 button{padding:10px 24px;background:#2563eb;color:white;border:none;border-radius:8px;font-size:16px;cursor:pointer;margin-right:8px}
 #result{white-space:pre-wrap;margin-top:16px;font-size:15px;line-height:1.6}
+.row{margin-top:14px;align-items:end}input,select{display:block;margin-top:5px;min-width:0}p,small{color:#475569;line-height:1.5}#result{overflow-wrap:anywhere}button{margin-top:8px}@media(max-width:650px){.row{grid-template-columns:1fr}body{padding:0}.card{padding:16px}}
 </style>
 </head>
 <body>
 <div class="card">
-<h2>📷 Camera Optics Calculator (Forward and Reverse)</h2>
-<h3>Calculate field of view, object-space pixel size, and depth of field from object distance</h3>
+<h2>Camera Optics Calculator</h2>
+<label>Field of view model
+<select id="model">
+<option value="lens">Focal length and pixel pitch</option>
+<option value="angles">Specified horizontal and vertical FOV</option>
+</select></label>
+<p id="guide"></p>
 <div class="row">
-<div>
-<label>Focal length f (mm)</label>
-<input id="f" value="4">
-</div>
-<div>
-<label>Aperture F</label>
-<input id="F" value="2.4">
-</div>
-<div>
-<label>Circle of confusion c (mm), default 0.015</label>
-<input id="c" value="0.015">
-</div>
+<label>Focal length (mm)<input id="f" value="4"></label>
+<label>Aperture (f-number)<input id="F" value="2.4"></label>
+<label>Pixel pitch (μm)<input id="px" value="1.55"></label>
 </div>
 <div class="row">
-<div>
-<label>Pixel pitch (μm)</label>
-<input id="px" value="1.55">
-</div>
-<div>
-<label>Image width W (px)</label>
-<input id="Wpx" value="4056">
-</div>
-<div>
-<label>Image height H (px)</label>
-<input id="Hpx" value="3040">
-</div>
+<label>Image width (px)<input id="Wpx" value="4056"></label>
+<label>Image height (px)<input id="Hpx" value="3040"></label>
+<label>Circle of confusion unit<select id="unit"><option>px</option><option>mm</option></select></label>
 </div>
 <div class="row">
-<div>
-<label>Diagonal FOV (°)</label>
-<input id="DFOV" value="82">
+<label>Circle of confusion diameter<input id="c" value="1"></label>
+<label>Horizontal FOV (°)<input id="HFOV" value="72"></label>
+<label>Vertical FOV (°)<input id="VFOV" value="56"></label>
 </div>
-<div>
-<label>Horizontal FOV (°)</label>
-<input id="HFOV" value="72">
-</div>
-<div>
-<label>Vertical FOV (°)</label>
-<input id="VFOV" value="56">
-</div>
+<small>Choose the acceptable blur diameter for your application. The default is one sensor pixel. Depth of field uses an ideal thin lens in both modes. Distances are measured from the front principal plane.</small>
+<div class="row">
+<label>Object distance (m)<input id="u" value="0.5"></label>
+<div><button id="forward">Forward Calculation</button></div>
 </div>
 <div class="row">
-<div>
-<label>Object distance u (m)</label>
-<input id="u" value="0.5">
+<label>Target object-space pixel size (mm/px)<input id="targetPxWorld" value="1"></label>
+<div><button id="reverse">Reverse Calculation</button></div>
 </div>
-<div></div>
-<div></div>
-</div>
-<button onclick="calcForward()">Forward Calculation</button>
-
-<h3 style="margin-top:24px">Calculate the required object distance from the target object-space pixel size</h3>
-<div class="row">
-<div>
-<label>Target object-space pixel size (mm/px)</label>
-<input id="targetPxWorld" value="1">
-</div>
-<div></div>
-<div></div>
-</div>
-<button onclick="calcReverse()">Reverse Calculation</button>
-
-<pre id="result"></pre>
+<small>Reverse calculation finds the greatest distance that meets the target on both axes.</small>
+<pre id="result" role="status"></pre>
 </div>
 <script>
-function deg2rad(d){return d * Math.PI / 180;}
-
-// Forward Calculation
-function calcForward(){
-    const f = parseFloat(document.getElementById('f').value);
-    const F = parseFloat(document.getElementById('F').value);
-    const c = parseFloat(document.getElementById('c').value);
-    const px = parseFloat(document.getElementById('px').value);
-    const Wpx = parseFloat(document.getElementById('Wpx').value);
-    const Hpx = parseFloat(document.getElementById('Hpx').value);
-    const HFOV = parseFloat(document.getElementById('HFOV').value);
-    const VFOV = parseFloat(document.getElementById('VFOV').value);
-    const u_m = parseFloat(document.getElementById('u').value);
-    const u_mm = u_m * 1000;
-
-    // Field of view
-    const W = 2 * u_m * Math.tan(deg2rad(HFOV/2));
-    const H = 2 * u_m * Math.tan(deg2rad(VFOV/2));
-
-    // Object-space pixel size in mm per pixel
-    const pxWorld_mm = px * u_mm / f /1000;
-
-    // Hyperfocal distance mm
-    const H_hyper = f*f/(c*F);
-    const hyperNear = H_hyper / 2;
-
-    // Depth of field
-    const denominatorBack = f*f - c*F*u_mm;
-    let far;
-    if(denominatorBack <= 0){
-        far = "∞ Infinity";
-    }else{
-        far = ( (c*F*u_mm*u_mm)/(f*f - c*F*u_mm) ) /1000;
+"use strict";
+function positive(value, name) {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n <= 0 ||
+        !/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(String(value).trim())) {
+        throw new Error(name + " must be a positive number.");
     }
-    const near = ( (c*F*u_mm*u_mm)/(f*f + c*F*u_mm) ) /1000;
-
-    const out = `===== Forward Calculation Results =====
-Object distance: ${u_m} m
-Field of view width: ${W.toFixed(4)} m
-Field of view height: ${H.toFixed(4)} m
-Object-space pixel size: ${pxWorld_mm.toFixed(4)} mm / px
-
-[Depth of field and hyperfocal distance]
-Hyperfocal distance H = ${(H_hyper/1000).toFixed(4)} m
-Depth of field at hyperfocal focus: ${(hyperNear/1000).toFixed(4)} m ~ ∞
-Focused at ${u_m} m
-Near limit: ${near.toFixed(4)} m
-Far limit: ${far}
-
-[Settings]
-Focal length=${f}mm, Aperture=F${F}
-Pixel pitch=${px}μm, Resolution=${Wpx}×${Hpx}
-DHV=${document.getElementById('DFOV').value}°/${HFOV}°/${VFOV}°
-`;
-document.getElementById('result').innerText = out;
+    return n;
 }
 
-// Calculate object distance from the target mm/px
-function calcReverse(){
-    const f = parseFloat(document.getElementById('f').value);
-    const F = parseFloat(document.getElementById('F').value);
-    const c = parseFloat(document.getElementById('c').value);
-    const px = parseFloat(document.getElementById('px').value);
-    const targetPxWorld_mm = parseFloat(document.getElementById('targetPxWorld').value);
+function calculate(input, reverse = false) {
+    // All internal distances are in millimeters.
+    const f = positive(input.f, "Focal length");
+    const N = positive(input.F, "Aperture");
+    const pitch = positive(input.px, "Pixel pitch") / 1000;
+    const c = positive(input.c, "Blur diameter") * (input.unit === "px" ? pitch : 1);
+    const w = positive(input.Wpx, "Image width");
+    const h = positive(input.Hpx, "Image height");
+    if (![w, h].every(Number.isSafeInteger)) throw new Error("Resolution must use whole pixels.");
 
-    // Formula u(mm) = targetPxWorld * f / (px * 1e-3)
-    const u_mm = targetPxWorld_mm * f / (px * 0.001);
-    const u_m = u_mm / 1000;
-
-    const HFOV = parseFloat(document.getElementById('HFOV').value);
-    const VFOV = parseFloat(document.getElementById('VFOV').value);
-    const W = 2 * u_m * Math.tan(deg2rad(HFOV/2));
-    const H = 2 * u_m * Math.tan(deg2rad(VFOV/2));
-
-    // Hyperfocal distance
-    const H_hyper = f*f/(c*F);
-    const hyperNear = H_hyper / 2;
-
-    // Depth of field at the calculated object distance
-    const denominatorBack = f*f - c*F*u_mm;
-    let far;
-    if(denominatorBack <= 0){
-        far = "∞ Infinity";
-    }else{
-        far = ( (c*F*u_mm*u_mm)/(f*f - c*F*u_mm) ) /1000;
+    const specified = input.model === "angles";
+    function slope(value, axis) {
+        const angle = positive(value, axis + " FOV");
+        if (angle >= 180) throw new Error(axis + " FOV must be below 180°.");
+        return 2 * Math.tan(angle * Math.PI / 360);
     }
-    const near = ( (c*F*u_mm*u_mm)/(f*f + c*F*u_mm) ) /1000;
+    // Pixel size is linear in u for fixed angles, and in (u - f) for a thin lens.
+    const sx = specified ? slope(input.HFOV, "Horizontal") / w : pitch / f;
+    const sy = specified ? slope(input.VFOV, "Vertical") / h : pitch / f;
+    const offset = specified ? 0 : f;
+    const u = reverse
+        ? offset + positive(input.targetPxWorld, "Target pixel size") / Math.max(sx, sy)
+        : positive(input.u, "Object distance") * 1000;
+    if (u <= f) throw new Error("Object distance must exceed the focal length. Increase the distance or target pixel size.");
 
-    const out = `===== Reverse Calculation Results =====
-Target object-space pixel size = ${targetPxWorld_mm} mm/px
-Required object distance: ${u_m.toFixed(4)} m
-
-Field of view at this distance
-Field of view width: ${W.toFixed(4)} m
-Field of view height: ${H.toFixed(4)} m
-
-[Depth of field and hyperfocal distance]
-Hyperfocal distance H = ${(H_hyper/1000).toFixed(4)} m
-Depth of field at hyperfocal focus: ${(hyperNear/1000).toFixed(4)} m ~ ∞
-Focused at ${u_m.toFixed(4)} m
-Near limit: ${near.toFixed(4)} m
-Far limit: ${far}
-
-[Settings]
-Focal length=${f}mm, Aperture=F${F}
-Pixel pitch=${px}μm
-DHV=${document.getElementById('DFOV').value}°/${HFOV}°/${VFOV}°
-`;
-document.getElementById('result').innerText = out;
+    const x = sx * (u - offset);
+    const y = sy * (u - offset);
+    const width = x * w;
+    const height = y * h;
+    const angle = size => 360 / Math.PI * Math.atan(size / (2 * u));
+    const scale = f * f / (N * c);
+    const hyper = scale + f;
+    const near = u * scale / (scale + (u - f));
+    const far = u >= hyper ? Infinity : u * scale / (hyper - u);
+    const lensPixel = pitch * (u - f) / f;
+    const result = {u, x, y, width, height, near, hyper, c, lensPixel,
+        horizontal: angle(width), vertical: angle(height), diagonal: angle(Math.hypot(width, height))};
+    if (![...Object.values(result), ...(u < hyper ? [far] : [])].every(v => Number.isFinite(v) && v > 0)) {
+        throw new Error("Values exceed the supported numeric range.");
+    }
+    return {...result, far, specified, f, N, w, h, pitch};
 }
-
-// Run the forward calculation on page load
-calcForward();
+</script>
+<script>
+const byId = id => document.getElementById(id);
+const output = byId("result");
+const fields = document.querySelectorAll("input, select");
+function updateMode() {
+    const specified = byId("model").value === "angles";
+    byId("HFOV").disabled = byId("VFOV").disabled = !specified;
+    for (const id of ["HFOV", "VFOV"]) byId(id).parentElement.hidden = !specified;
+    byId("guide").textContent = specified
+        ? "Use angles for the active image at the working distance. Pixel sizes are averages across the frame. Focal length is used for depth of field and comparison."
+        : "An ideal thin lens with square pixels determines all three angles. Switch models to enter measured angles.";
+}
+function format(v) {
+    return Math.abs(v) > 0 && Math.abs(v) < 0.0001 ? v.toExponential(4) : v.toFixed(4);
+}
+const meters = mm => mm === Infinity ? "∞" : format(mm / 1000) + " m";
+function run(reverse) {
+    try {
+        const input = Object.fromEntries(Array.from(fields, field => [field.id, field.value]));
+        const r = calculate(input, reverse);
+        const lines = [
+            reverse ? "Reverse calculation" : "Forward calculation",
+            reverse ? "Target ≤ " + input.targetPxWorld.trim() + " mm/px" : "",
+            (reverse ? "Maximum object distance " : "Object distance ") + meters(r.u),
+            "Field of view (W × H)  " + meters(r.width) + " × " + meters(r.height),
+            "Object-space pixel size (X × Y)  " + format(r.x) + " × " + format(r.y) + " mm/px",
+            "FOV (horizontal / vertical / diagonal)  " +
+                [r.horizontal, r.vertical, r.diagonal].map(a => format(a) + "°").join(" / "),
+            "",
+            "Depth of field at " + meters(r.u),
+            "Near limit  " + meters(r.near),
+            "Far limit   " + meters(r.far),
+            "Total depth of field  " + meters(r.far - r.near),
+            "Hyperfocal distance  " + meters(r.hyper),
+            "In focus at the hyperfocal distance  " + meters(r.hyper / 2) + " to ∞",
+            "",
+            r.f + " mm at f/" + r.N + " • " + r.w + " × " + r.h + " px • " + input.px + " μm pitch",
+            "Circle of confusion  " + format(r.c * 1000) + " μm (" + format(r.c / r.pitch) + " px)"
+        ];
+        if (r.specified) {
+            const dx = (r.x / r.lensPixel - 1) * 100;
+            const dy = (r.y / r.lensPixel - 1) * 100;
+            lines.push("", "Difference from thin-lens pixel size (X / Y)  " + format(dx) + "% / " + format(dy) + "%");
+            if (Math.max(Math.abs(dx), Math.abs(dy)) > 1) {
+                lines.push("Difference exceeds 1%. Check the active resolution, crop and lens calibration. Results use the specified angles.");
+            }
+        }
+        output.textContent = lines.join("\n");
+    } catch (error) {
+        output.textContent = error.message;
+    }
+}
+for (const field of fields) field.oninput = () => { output.textContent = ""; };
+byId("model").onchange = updateMode;
+byId("unit").onchange = () => {
+    const pitch = Number(byId("px").value) / 1000;
+    const blur = Number(byId("c").value);
+    const converted = byId("unit").value === "mm" ? blur * pitch : blur / pitch;
+    byId("c").value = converted > 0 && Number.isFinite(converted) ? +converted.toPrecision(12) : "";
+};
+byId("forward").onclick = () => run(false);
+byId("reverse").onclick = () => run(true);
+updateMode();
+run(false);
 </script>
 </body>
 </html>
